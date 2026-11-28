@@ -99,7 +99,11 @@ jobs:
           T="$(brew --repository)/Library/Taps/plugged/homebrew-test"
           mkdir -p "$T/Casks"
           cp plugged.rb "$T/Casks/plugged.rb"
-          brew style plugged/test/plugged || echo "::warning::brew style has notes on the cask"
+          # Current Homebrew loads casks only from trusted taps (installing
+          # by full name trusts that cask, so users aren't asked).
+          brew trust plugged/test
+          # Style is a hard check: it's how Homebrew flags deprecated stanzas.
+          brew style plugged/test/plugged
           brew audit --cask --online plugged/test/plugged || echo "::warning::brew audit has notes on the cask"
 
           brew install --cask plugged/test/plugged
@@ -122,7 +126,8 @@ jobs:
 
           # The window: runners have a logged-in session, so the app should
           # start; a runner without a usable GPU only gets a warning.
-          open -a Plugged
+          # By path: Launch Services may not have registered the new app yet.
+          open "$APP" || echo "::warning::open couldn't start Plugged.app"
           for _ in 1 2 3 4 5 6 7 8 9 10; do
             pgrep -x plugged >/dev/null && break
             sleep 1
