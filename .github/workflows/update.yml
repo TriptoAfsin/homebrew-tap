@@ -1,0 +1,169 @@
+# Keeps Casks/plugged.rb on Plugged's latest release. Hourly (and on demand,
+# which Plugged's release workflow does when it has a token), it fills in the
+# cask template from TriptoAfsin/plugged with the release's version and
+# checksums. If that differs from the cask here, it installs it on Apple
+# silicon and Intel runners and commits it only when the app installs, has no
+# quarantine flag left, keeps a valid signature and runs. Needs no secrets.
+name: Update
+
+on:
+  schedule:
+    - cron: "35 * * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Plugged release tag (default: the latest)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+env:
+  APP_REPO: TriptoAfsin/plugged
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.make.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the cask for the release
+        id: make
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$(gh release view -R "$APP_REPO" --json tagName --jq .tagName)}"
+          VERSION="${TAG#v}"
+          case "$VERSION" in *-*) echo "$TAG is a pre-release; the cask stays as it is"; exit 0 ;; esac
+          gh release download "$TAG" -R "$APP_REPO" -p SHA256SUMS.txt
+          sum() { awk -v f="$1" '$2 == f || $2 == "*" f { print $1 }' SHA256SUMS.txt; }
+          ARM=$(sum "Plugged_${VERSION}_aarch64.dmg")
+          INTEL=$(sum "Plugged_${VERSION}_x86_64.dmg")
+          if [ ${#ARM} -ne 64 ] || [ ${#INTEL} -ne 64 ]; then
+            echo "::error::$TAG has no macOS disk image for both architectures"
+            exit 1
+          fi
+          # The template on Plugged's main branch, so cask fixes reach users
+          # without waiting for a release.
+          curl -fsSL "https://raw.githubusercontent.com/${APP_REPO}/main/packaging/homebrew/plugged.rb" -o template.rb
+          mkdir -p out
+          sed -E \
+            -e "s/^(  version \")[^\"]+\"/\1${VERSION}\"/" \
+            -e "s/(arm: +\")[0-9a-f]{64}\"/\1${ARM}\"/" \
+            -e "s/(intel: +\")[0-9a-f]{64}\"/\1${INTEL}\"/" \
+            template.rb > out/plugged.rb
+          grep -q "^  version \"${VERSION}\"" out/plugged.rb
+          grep -q "$ARM" out/plugged.rb
+          grep -q "$INTEL" out/plugged.rb
+          if cmp -s out/plugged.rb Casks/plugged.rb; then
+            echo "The cask is already up to date for $VERSION"
+            exit 0
+          fi
+          diff -u Casks/plugged.rb out/plugged.rb || true
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - if: steps.make.outputs.version != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: cask
+          path: out/plugged.rb
+
+  test:
+    needs: check
+    if: needs.check.outputs.version != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ENV_HINTS: "1"
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cask
+      - name: Install from a local tap and check
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew tap-new --no-git plugged/test
+          T="$(brew --repository)/Library/Taps/plugged/homebrew-test"
+          mkdir -p "$T/Casks"
+          cp plugged.rb "$T/Casks/plugged.rb"
+          brew style plugged/test/plugged || echo "::warning::brew style has notes on the cask"
+          brew audit --cask --online plugged/test/plugged || echo "::warning::brew audit has notes on the cask"
+
+          brew install --cask plugged/test/plugged
+          APP=/Applications/Plugged.app
+          echo "Download's quarantine flag (set by Homebrew):"
+          xattr -p com.apple.quarantine "$(brew --cache --cask plugged/test/plugged)" || echo "(none)"
+
+          if xattr -rl "$APP" | grep -q com.apple.quarantine; then
+            echo "::error::Plugged.app still has a quarantine flag after install"
+            xattr -rl "$APP"
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          GOT=$(plugged --version)
+          if [ "$GOT" != "plugged $VERSION" ]; then
+            echo "::error::plugged --version says '$GOT', expected 'plugged $VERSION'"
+            exit 1
+          fi
+          plugged summary
+
+          # The window: runners have a logged-in session, so the app should
+          # start; a runner without a usable GPU only gets a warning.
+          open -a Plugged
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            pgrep -x plugged >/dev/null && break
+            sleep 1
+          done
+          if pgrep -x plugged >/dev/null; then
+            echo "Plugged.app is running"
+          else
+            echo "::warning::Plugged.app didn't stay open on this runner"
+          fi
+
+          brew uninstall --cask plugged
+          if [ -e "$APP" ]; then
+            echo "::error::Plugged.app is still there after uninstall"
+            exit 1
+          fi
+
+  commit:
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cask
+          path: out
+      - name: Commit the cask
+        shell: bash
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p Casks
+          cp out/plugged.rb Casks/plugged.rb
+          if git diff --quiet -- Casks/plugged.rb && git ls-files --error-unmatch Casks/plugged.rb >/dev/null 2>&1; then
+            echo "Nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/plugged.rb
+          git commit -m "plugged ${VERSION}"
+          git push origin HEAD
