@@ -53,7 +53,8 @@ jobs:
           fi
           # The template on Plugged's main branch, so cask fixes reach users
           # without waiting for a release.
-          curl -fsSL "https://raw.githubusercontent.com/${APP_REPO}/main/packaging/homebrew/plugged.rb" -o template.rb
+          # Through the API: raw.githubusercontent.com caches for minutes.
+          gh api -H "Accept: application/vnd.github.raw" "repos/${APP_REPO}/contents/packaging/homebrew/plugged.rb?ref=main" > template.rb
           mkdir -p out
           sed -E \
             -e "s/^(  version \")[^\"]+\"/\1${VERSION}\"/" \
