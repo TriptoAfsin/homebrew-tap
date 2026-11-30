@@ -6,9 +6,9 @@
 cask "plugged" do
   arch arm: "aarch64", intel: "x86_64"
 
-  version "0.7.1"
-  sha256 arm:   "a544abd0e5f2456c19ce21ec996a9669b45a31c71bc9a826b9c824bcaddd19fc",
-         intel: "7b4f96e57e73e3d9dec89f0714916fefc5374850c00eb53bcd08ef553c3bb876"
+  version "0.7.2"
+  sha256 arm:   "a5aad419bc52f81ffc81f5659e7aabe6fd9fe5825eed7ce033995f64270232ed",
+         intel: "e1d4dece0fbe18f2652d1865d729754ede7db49f2b869ca512aa3a6541b16a9f"
 
   url "https://github.com/TriptoAfsin/plugged/releases/download/v#{version}/Plugged_#{version}_#{arch}.dmg"
   name "Plugged"
