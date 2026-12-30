@@ -6,9 +6,9 @@
 cask "plugged" do
   arch arm: "aarch64", intel: "x86_64"
 
-  version "0.9.10"
-  sha256 arm:   "9cea7148402765190ef6b1b9fac64fffe290479c12b6a7ee8122a0830e5cc15c",
-         intel: "dfffca0c2f9e50b065757543dd2be9782bfa34dd3ae80e040f4f128b2fec3cdb"
+  version "1.0.0"
+  sha256 arm:   "97671c763a3e20d19957e34fc2b45e31ef66b5e71b06ccdfc5bd64f647845ed4",
+         intel: "fbeb10dffe32ffa717930e5abd5d979724d5458fc10469150c122b02eee61dc4"
 
   url "https://github.com/TriptoAfsin/plugged/releases/download/v#{version}/Plugged_#{version}_#{arch}.dmg"
   name "Plugged"
@@ -41,6 +41,7 @@ cask "plugged" do
   zap trash: [
     "~/Library/Application Support/io.github.TriptoAfsin.Plugged",
     "~/Library/Caches/io.github.TriptoAfsin.Plugged",
+    "~/Library/LaunchAgents/io.github.TriptoAfsin.Plugged.plist",
     "~/Library/Preferences/io.github.TriptoAfsin.Plugged.plist",
     "~/Library/Saved Application State/io.github.TriptoAfsin.Plugged.savedState",
   ]
