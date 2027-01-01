@@ -4,9 +4,9 @@
 cask "tpad" do
   arch arm: "aarch64", intel: "x86_64"
 
-  version "0.1.0"
-  sha256 arm:   "1d03bc50662892fc1bffff879e9048fc85bd904f46d9693767fa5bf9f0663615",
-         intel: "167be8add35f2fc8031c7ebf988f41ec2f16be63b1354aa8b9aaf4e7a95d4cd2"
+  version "0.1.1"
+  sha256 arm:   "9363fcee64e3e79ffe7bc9cbf8ea51e447105c2a59216c865fd5b0f377bd5d8a",
+         intel: "64bfcc6bf6a01624c7d17a700944f2c504f9acc8838326c51eac6aabecd51ed3"
 
   url "https://github.com/TriptoAfsin/tPad/releases/download/v#{version}/tPad_#{version}_#{arch}.dmg"
   name "tPad"
